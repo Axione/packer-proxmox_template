@@ -123,6 +123,7 @@ source "proxmox-iso" "this" {
     vlan_tag    = var.network_adapters_vlan_tag
   }
 
+  serials = ["socket"]
 
   ### Misc config
   task_timeout            = var.task_timeout

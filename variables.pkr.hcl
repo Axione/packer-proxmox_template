@@ -499,7 +499,7 @@ variable "ssh_bastion_interactive" {
 variable "winrm_username" {
   type        = string
   description = "The username to use to connect to WinRM."
-  default     = "Administrateur"
+  default     = null
 }
 
 variable "winrm_password" {

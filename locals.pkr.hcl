@@ -20,18 +20,32 @@ locals {
   winrm_username   = var.secrets_method == "plain" ? var.winrm_username : vault("${var.vault_kv_path}/ssh", var.winrm_username)
   winrm_password   = var.secrets_method == "plain" ? var.winrm_password : vault("${var.vault_kv_path}/ssh", var.winrm_password)
 
-  ### Unattended variables
+  ### Unattended variables applies default ones unless overide in value.vars
   unattended_content = {
-    for key, value in var.unattended_content : key => templatefile(value.template, merge(value.vars, {
-      winrm_username = var.winrm_username
-      winrm_password = var.winrm_password
-    }))
+    for key, value in var.unattended_content : key => templatefile(value.template, merge({
+      winrm_username   = var.winrm_username
+      winrm_password   = var.winrm_password
+      vm_name          = var.vm_name
+      internet_install = var.internet_install
+      filesystem_type  = var.filesystem_type
+      root_password    = local.root_password
+      ssh_username     = local.ssh_username
+      ssh_password     = local.ssh_password
+      timezone         = var.timezone
+      locales          = var.locales
+      keyboard_layout  = var.keyboard_layout
+      disk_swap_size   = var.disk_swap_size
+      disk_boot_size   = var.disk_boot_size
+      disk_name        = var.disk_name
+      http_proxy       = var.http_proxy
+      major_version    = var.major_version
+    }, value.vars))
   }
   unattended_as_cd = length(var.unattended_content) > 0 ? [{
     type    = "sata"
     index   = 3 + length(var.unattended_content)
     content = local.unattended_content
-    label   = "Windows Unattended CD"
+    label   = "Unattended CD"
   }] : []
   additional_cd_files = concat(var.additional_cd_files, local.unattended_as_cd)
 
