@@ -3,10 +3,10 @@
 ##########################################################
 source "proxmox-iso" "this" {
   ### hypervisor config
-  proxmox_url              = "https://${var.proxmox_host}/api2/json"
-  username                 = var.proxmox_username
-  password                 = var.proxmox_password
-  token                    = var.proxmox_token
+  proxmox_url              = "https://${local.proxmox_host}/api2/json"
+  username                 = local.proxmox_username
+  password                 = local.proxmox_password
+  token                    = local.proxmox_token
   insecure_skip_tls_verify = var.proxmox_skip_tls
   node                     = var.proxmox_node
   pool                     = var.proxmox_pool
@@ -14,82 +14,96 @@ source "proxmox-iso" "this" {
 
   ### Boot Iso config
   boot_iso {
-    # type             = var.iso_type
-    #index            = var.iso_index
-    iso_file         = var.iso_download ? "" : "${var.iso_storage_pool}:iso/${var.iso_file}"
-    iso_storage_pool = var.iso_storage_pool
-    #iso_target_path  = var.iso_target_path
-    iso_download_pve = var.iso_download_pve
-    iso_url          = var.iso_download ? var.iso_url : ""
-    #iso_urls         = (var.iso_download && var.iso_url == null) ? var.iso_urls : []
-    iso_checksum = var.iso_checksum
-    unmount      = var.iso_unmount
+    type                 = var.iso_type
+    index                = var.iso_index
+    iso_file             = var.iso_download ? "" : "${var.iso_storage_pool}:iso/${var.iso_file}"
+    iso_storage_pool     = var.iso_storage_pool
+    iso_download_pve     = var.iso_download_pve
+    iso_url              = var.iso_download ? var.iso_url : ""
+    iso_urls             = var.iso_download ? var.iso_urls : []
+    iso_target_path      = var.iso_target_path
+    iso_target_extension = var.iso_target_extension
+    iso_checksum         = var.iso_checksum
+    unmount              = var.iso_unmount
+    keep_cdrom_device    = var.iso_keep_cdrom_device
   }
 
   ### Additional Iso config
   dynamic "additional_iso_files" {
     for_each = var.additional_iso_files
+    iterator = iso
     content {
-      #type             = additional_iso_files.value.type
-      #index            = additional_iso_files.value.index
-      iso_file         = var.iso_download ? "" : "${var.iso_storage_pool}:iso/${additional_iso_files.value.iso_file}"
-      iso_storage_pool = var.iso_storage_pool
-      iso_url          = var.iso_download ? additional_iso_files.value.iso_url : ""
-      iso_checksum     = additional_iso_files.value.iso_checksum
-      iso_download_pve = var.iso_download_pve
-      unmount          = var.iso_unmount
+      type                 = iso.value.type
+      index                = iso.value.index
+      iso_file             = var.iso_download ? "" : "${var.iso_storage_pool}:iso/${iso.value.iso_file}"
+      iso_storage_pool     = var.iso_storage_pool
+      iso_download_pve     = var.iso_download_pve
+      iso_url              = var.iso_download ? iso.value.iso_url : ""
+      iso_urls             = var.iso_download ? iso.value.iso_urls : []
+      iso_target_path      = iso.value.iso_target_path
+      iso_target_extension = iso.value.iso_target_extension
+      iso_checksum         = iso.value.iso_checksum
+      unmount              = var.iso_unmount
+      keep_cdrom_device    = var.iso_keep_cdrom_device
     }
   }
 
   dynamic "additional_iso_files" {
-    for_each = local.additional_cd_files
-    iterator = iso
+    for_each = concat(var.additional_cd_files, local.unattended_as_cd)
+    iterator = cd
     content {
-      type             = iso.value.type
-      index            = iso.value.index
-      iso_storage_pool = var.iso_storage_pool
-      cd_files         = contains(keys(iso.value), "files") ? iso.value.files : []
-      cd_content       = contains(keys(iso.value), "content") ? iso.value.content : {}
-      cd_label         = contains(keys(iso.value), "label") ? iso.value.label : ""
-      unmount          = var.iso_unmount
+      type              = cd.value.type
+      index             = cd.value.index
+      iso_storage_pool  = var.iso_storage_pool
+      cd_files          = cd.value.files
+      cd_content        = cd.value.content
+      cd_label          = cd.value.label
+      unmount           = var.iso_unmount
+      keep_cdrom_device = var.iso_keep_cdrom_device
     }
   }
 
 
   ### Boot config
-  boot              = var.boot_order
-  boot_wait         = var.boot_wait
-  boot_key_interval = var.boot_key_interval
-  boot_command      = var.boot_command
+  boot                   = var.boot_order
+  boot_wait              = var.boot_wait
+  boot_key_interval      = var.boot_key_interval
+  boot_keygroup_interval = var.boot_keygroup_interval
+  boot_command           = var.boot_command
 
 
   ### Http packer config
-  http_interface    = var.http_interface
-  http_bind_address = var.http_bind_address
-  #http_network_protocol = var.http_network_protocol
-  http_port_min  = var.http_port_min
-  http_port_max  = var.http_port_max
-  http_directory = var.http_directory
-  http_content   = local.http_content
+  http_interface        = var.http_interface
+  http_bind_address     = var.http_bind_address
+  http_network_protocol = var.http_network_protocol
+  http_port_min         = var.http_port_min
+  http_port_max         = var.http_port_max
+  http_directory        = var.http_directory
+  http_content          = local.http_content
 
 
   ### VM config
-  vm_id                = var.vm_id
-  vm_name              = var.vm_name
-  memory               = var.vm_memory
-  ballooning_minimum   = var.vm_ballooning_minimum
-  cpu_type             = var.vm_cpu_type
-  cores                = var.vm_cpu_cores
-  sockets              = var.vm_cpu_sockets
-  numa                 = var.vm_numa
-  os                   = var.vm_os
-  bios                 = var.vm_bios
-  machine              = var.vm_machine_type
-  qemu_agent           = var.qemu_agent
-  onboot               = var.start_at_boot
-  scsi_controller      = var.vm_scsi_controller
-  template_name        = var.vm_name
-  template_description = var.description == "" ? "${var.vm_name}, generated by packer at ${formatdate("YYYY-MM-DD hh:mm:ss", timestamp())}" : var.description
+  vm_id                    = var.vm_id
+  vm_name                  = var.vm_name
+  memory                   = var.vm_memory
+  ballooning_minimum       = var.vm_ballooning_minimum
+  cpu_type                 = var.vm_cpu_type
+  cores                    = var.vm_cpu_cores
+  sockets                  = var.vm_cpu_sockets
+  numa                     = var.vm_numa
+  os                       = var.vm_os
+  bios                     = var.vm_bios
+  machine                  = var.vm_machine_type
+  qemu_agent               = var.qemu_agent
+  onboot                   = var.start_at_boot
+  scsi_controller          = var.vm_scsi_controller
+  template_name            = var.template_name == null ? var.vm_name : var.template_name
+  tags                     = join(";", var.tags)
+  skip_convert_to_template = var.skip_convert_to_template
+  disable_kvm              = var.disable_kvm
+  vm_interface             = var.vm_interface
+  qemu_additional_args     = var.qemu_additional_args
+  template_description     = var.description == "" ? "${var.vm_name}, generated by packer at ${formatdate("YYYY-MM-DD hh:mm:ss", timestamp())}" : var.description
 
   vga {
     type   = var.vga_type
@@ -97,38 +111,111 @@ source "proxmox-iso" "this" {
   }
 
   disks {
-    storage_pool = var.disk_storage_pool
-    disk_size    = var.disk_size
-    format       = var.disk_format
-    io_thread    = var.disk_io_thread
-    type         = var.disk_type
-    cache_mode   = var.disk_cache
+    storage_pool        = var.disk_storage_pool
+    disk_size           = var.disk_size
+    format              = var.disk_format
+    io_thread           = var.disk_io_thread
+    type                = var.disk_type
+    cache_mode          = var.disk_cache
+    asyncio             = var.disk_asyncio
+    exclude_from_backup = var.disk_exclude_from_backup
+    discard             = var.disk_discard
+    ssd                 = var.disk_ssd
+  }
+  dynamic "disks" {
+    for_each = var.additional_disks
+    iterator = disk
+    content {
+      disk_size           = disk.value.disk_size
+      storage_pool        = disk.value.storage_pool == null ? var.disk_storage_pool : disk.value.storage_pool
+      type                = disk.value.type == null ? var.disk_type : disk.value.type
+      format              = disk.value.format == null ? var.disk_format : disk.value.format
+      cache_mode          = disk.value.cache_mode
+      io_thread           = disk.value.io_thread
+      asyncio             = disk.value.asyncio
+      exclude_from_backup = disk.value.exclude_from_backup
+      discard             = disk.value.discard
+      ssd                 = disk.value.ssd
+    }
   }
 
   dynamic "efi_config" {
     for_each = var.efi_config
     content {
       efi_storage_pool  = efi_config.value.efi_storage_pool
-      pre_enrolled_keys = efi_config.value.efi_pre_enrolled_keys
+      pre_enrolled_keys = efi_config.value.pre_enrolled_keys
       efi_format        = efi_config.value.efi_format
       efi_type          = efi_config.value.efi_type
     }
   }
 
-  network_adapters {
-    bridge      = var.network_adapters_bridge
-    model       = var.network_adapters_model
-    mac_address = var.network_adapter_mac
-    firewall    = var.network_adapters_firewall
-    vlan_tag    = var.network_adapters_vlan_tag
+  dynamic "tpm_config" {
+    for_each = var.tpm_config == null ? [] : [var.tpm_config]
+    content {
+      tpm_storage_pool = tpm_config.value.tpm_storage_pool
+      tpm_version      = tpm_config.value.tpm_version
+    }
   }
 
-  serials = ["socket"]
+  dynamic "rng0" {
+    for_each = var.rng0 == null ? [] : [var.rng0]
+    content {
+      source    = rng0.value.source
+      max_bytes = rng0.value.max_bytes
+      period    = rng0.value.period
+    }
+  }
+
+  dynamic "pci_devices" {
+    for_each = var.pci_devices
+    iterator = device
+    content {
+      host          = device.value.host
+      mapping       = device.value.mapping
+      pcie          = device.value.pcie
+      mdev          = device.value.mdev
+      legacy_igd    = device.value.legacy_igd
+      hide_rombar   = device.value.hide_rombar
+      romfile       = device.value.romfile
+      x_vga         = device.value.x_vga
+      vendor_id     = device.value.vendor_id
+      device_id     = device.value.device_id
+      sub_vendor_id = device.value.sub_vendor_id
+      sub_device_id = device.value.sub_device_id
+    }
+  }
+
+  network_adapters {
+    bridge        = var.network_adapters_bridge
+    model         = var.network_adapters_model
+    mac_address   = var.network_adapter_mac
+    firewall      = var.network_adapters_firewall
+    vlan_tag      = var.network_adapters_vlan_tag
+    packet_queues = var.network_adapters_packet_queues
+    mtu           = var.network_adapters_mtu
+  }
+  dynamic "network_adapters" {
+    for_each = var.additional_network_adapters
+    iterator = card
+    content {
+      bridge        = card.value.bridge
+      model         = card.value.model == null ? var.network_adapters_model : card.value.model
+      mac_address   = card.value.mac_address
+      firewall      = card.value.firewall
+      vlan_tag      = card.value.vlan_tag
+      packet_queues = card.value.packet_queues
+      mtu           = card.value.mtu
+    }
+  }
+
+  serials = var.serials
 
   ### Misc config
-  task_timeout            = var.task_timeout
-  cloud_init              = var.cloud_init
-  cloud_init_storage_pool = var.cloud_init_storage_pool
+  task_timeout                        = var.task_timeout
+  cloud_init                          = var.cloud_init
+  cloud_init_storage_pool             = var.cloud_init_storage_pool
+  cloud_init_disk_type                = var.cloud_init_disk_type
+  cloud_init_disable_upgrade_packages = var.cloud_init_disable_upgrade_packages
 
 
   ### Communicator configuration
@@ -152,6 +239,22 @@ source "proxmox-iso" "this" {
   ssh_bastion_username         = var.ssh_bastion_username
   ssh_bastion_password         = var.ssh_bastion_password
   ssh_bastion_interactive      = var.ssh_bastion_interactive
+  ssh_private_key_file         = var.ssh_private_key_file
+  ssh_agent_auth               = var.ssh_agent_auth
+  ssh_keypair_name             = var.ssh_keypair_name
+  temporary_key_pair_type      = var.temporary_key_pair_type
+  temporary_key_pair_bits      = var.temporary_key_pair_bits
+  ssh_file_transfer_method     = var.ssh_file_transfer_method
+  ssh_keep_alive_interval      = var.ssh_keep_alive_interval
+  ssh_read_write_timeout       = var.ssh_read_write_timeout
+  ssh_remote_tunnels           = var.ssh_remote_tunnels
+  ssh_local_tunnels            = var.ssh_local_tunnels
+  ssh_bastion_private_key_file = var.ssh_bastion_private_key_file
+  ssh_bastion_certificate_file = var.ssh_bastion_certificate_file
+  ssh_proxy_host               = var.ssh_proxy_host
+  ssh_proxy_port               = var.ssh_proxy_port
+  ssh_proxy_username           = var.ssh_proxy_username
+  ssh_proxy_password           = var.ssh_proxy_password
 
   winrm_username = local.winrm_username
   winrm_password = local.winrm_password
@@ -170,24 +273,44 @@ build {
   sources = ["source.proxmox-iso.this"]
 
   provisioner "ansible" {
-    playbook_file       = "${var.ansible_path}/playbooks/${var.ansible_playbook}"
-    roles_path          = "${var.ansible_path}/roles/base"
-    inventory_directory = "${var.ansible_path}/inventory"
-    user                = var.communicator == "ssh" ? "${local.ssh_username}" : "${local.winrm_username}"
-    groups              = "${var.ansible_groups}"
-    host_alias          = "${var.vm_name}"
-    use_proxy           = false
+    playbook_file           = "${var.ansible_path}/playbooks/${var.ansible_playbook}"
+    roles_path              = "${var.ansible_path}/roles/base"
+    inventory_directory     = "${var.ansible_path}/inventory"
+    user                    = var.communicator == "ssh" ? "${local.ssh_username}" : "${local.winrm_username}"
+    groups                  = "${var.ansible_groups}"
+    host_alias              = "${var.vm_name}"
+    command                 = var.ansible_command
+    ansible_ssh_extra_args  = var.ansible_ssh_extra_args
+    empty_groups            = var.ansible_empty_groups
+    inventory_file          = var.ansible_inventory_file
+    inventory_file_template = var.ansible_inventory_file_template
+    keep_inventory_file     = var.ansible_keep_inventory_file
+    galaxy_file             = var.ansible_galaxy_file
+    galaxy_command          = var.ansible_galaxy_command
+    galaxy_force_install    = var.ansible_galaxy_force_install
+    galaxy_force_with_deps  = var.ansible_galaxy_force_with_deps
+    collections_path        = var.ansible_collections_path
+    skip_version_check      = var.ansible_skip_version_check
+    ansible_winrm_use_http  = var.ansible_winrm_use_http
+    use_proxy               = var.ansible_use_proxy
+    local_port              = var.ansible_local_port
+    ansible_proxy_key_type  = var.ansible_proxy_key_type
+    ssh_host_key_file       = var.ansible_ssh_host_key_file
+    ssh_authorized_key_file = var.ansible_ssh_authorized_key_file
+    use_sftp                = var.ansible_use_sftp
+    sftp_command            = var.ansible_sftp_command
     extra_arguments = concat(
       ["--vault-password-file", "${var.ansible_path}/.vault_pass.txt"],
       var.communicator == "ssh"
       ? ["--extra-vars", "ansible_ssh_pass=${local.ssh_password}"]
-      : ["-e", "ansible_winrm_server_cert_validation=ignore"]
+      : ["-e", "ansible_winrm_server_cert_validation=ignore"],
+      var.ansible_extra_arguments
     )
-    ansible_env_vars = [
+    ansible_env_vars = concat([
       "ANSIBLE_HOST_KEY_CHECKING=False",
       "ANSIBLE_CONFIG=${var.ansible_path}/ansible.cfg",
       "ANSIBLE_FORCE_COLOR=1",
       "PACKER_BUILD_NAME=${var.vm_name}"
-    ]
+    ], var.ansible_extra_env_vars)
   }
 }

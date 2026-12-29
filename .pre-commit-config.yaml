@@ -11,35 +11,54 @@ repos:
       - id: mixed-line-ending
       - id: fix-byte-order-marker
       - id: check-merge-conflict
+      - id: check-case-conflict
       - id: check-executables-have-shebangs
       - id: check-symlinks
+      - id: destroyed-symlinks
       - id: detect-private-key
       - id: check-yaml
         files: .*\.(yaml|yml)$
 
   # Lint: Markdown
   - repo: https://github.com/igorshubovych/markdownlint-cli
-    rev: v0.42.0
+    rev: v0.50.1
     hooks:
       - id: markdownlint
-        args: ["--fix", "--disable", "MD013 MD033"]
+        language_version: 24.24.0  # needs a recent Node: provided by pre-commit, whatever the machine has
+        # "--" is required: without it the file names are taken for rules, and nothing is checked
+        args: ["--fix", "--disable", "MD013", "MD033", "MD037", "MD059", "MD060", "--"]
 
   # Lint: YAML
   - repo: https://github.com/adrienverge/yamllint
-    rev: v1.35.1
+    rev: v1.38.0
     hooks:
       - id: yamllint
         files: \.(yaml|yml)$
         types: [file, yaml]
         entry: yamllint --strict -f parsable
 
+  # Lint: GitLab CI
+  - repo: https://github.com/python-jsonschema/check-jsonschema
+    rev: 0.40.0
+    hooks:
+      - id: check-gitlab-ci
+
   # Lint: Packer
   - repo: https://github.com/cisagov/pre-commit-packer
     rev: v0.3.0
     hooks:
       - id: packer_fmt
-      - id: packer_validate
-        args: ["--var-file=exemples/debian11.pkrvars.hcl"]
+
+  - repo: local
+    hooks:
+      - id: packer_validate_exemples
+        name: Packer validate the examples
+        entry: >-
+          bash -c 'for os in debian11 debian12 debian13 oraclelinux9 rocky10; do
+          echo "$os"; packer validate -var-file="exemples/$os.pkrvars.hcl" . || exit 1; done'
+        language: system
+        files: \.(hcl|pkrtpl)$
+        pass_filenames: false
 
   # Secu: Detect secrets
   - repo: local
@@ -52,6 +71,6 @@ repos:
         stages: ["pre-commit", "pre-push"]
 
   - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.30.0
+    rev: v8.30.1
     hooks:
       - id: gitleaks

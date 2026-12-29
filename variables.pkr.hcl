@@ -2,7 +2,7 @@
 ### hypervisor variables
 #################################################
 variable "proxmox_host" {
-  description = "URL to the Proxmox API, fqdn or ip:port."
+  description = "Address of the Proxmox API: name or IP address, with the port."
   type        = string
 }
 variable "proxmox_username" {
@@ -18,6 +18,7 @@ variable "proxmox_password" {
 variable "proxmox_token" {
   description = "Token for authenticating API calls. This allows the API client to work with API tokens instead of user passwords. "
   type        = string
+  sensitive   = true
   default     = null
 }
 variable "proxmox_skip_tls" {
@@ -36,17 +37,18 @@ variable "proxmox_pool" {
 }
 
 
-
 #################################################
 ### Boot Iso variables
 #################################################
 variable "iso_type" {
-  type    = string
-  default = "scsi"
+  description = "Bus of the ISO: ide, sata or scsi. Plugin default: ide."
+  type        = string
+  default     = null
 }
 variable "iso_index" {
-  type    = number
-  default = null
+  description = "Index of the ISO on its bus. Plugin default: the first free one."
+  type        = number
+  default     = null
 }
 variable "iso_download" {
   description = "Wether to download from iso_url or use the existing iso_file in the iso_storage_pool."
@@ -65,6 +67,11 @@ variable "iso_storage_pool" {
 }
 variable "iso_target_path" {
   description = "The path where the iso should be saved after download. By default will go in the packer cache, with a hash of the original filename and checksum as its name."
+  type        = string
+  default     = null
+}
+variable "iso_target_extension" {
+  description = "Extension of the ISO saved locally. Plugin default: iso."
   type        = string
   default     = null
 }
@@ -93,42 +100,41 @@ variable "iso_unmount" {
   type        = bool
   default     = true
 }
-
+variable "iso_keep_cdrom_device" {
+  description = "Keep an empty CD-ROM drive in the template when iso_unmount is true."
+  type        = bool
+  default     = null
+}
 
 
 #################################################
 ### Additional Iso variables
 #################################################
 variable "additional_iso_files" {
-  description = "Additional ISO files attached to the virtual machine."
+  description = "Other ISO files attached to the VM. As for the boot ISO, iso_download chooses between iso_file and iso_url."
   type = list(object({
-    #type  = string
-    #index = number
-    #type             = string
-    iso_file = string
-    #iso_storage_pool = string
-    iso_url      = string
-    iso_checksum = string
-    #unmount          = bool
+    type                 = optional(string)
+    index                = optional(number)
+    iso_file             = optional(string)
+    iso_url              = optional(string)
+    iso_urls             = optional(list(string))
+    iso_target_path      = optional(string)
+    iso_target_extension = optional(string)
+    iso_checksum         = optional(string)
   }))
   default = []
 }
-
 variable "additional_cd_files" {
-  description = "Additional files attached to the virtual machine as iso."
+  description = "CDs made of local files (files) or of texts (content = { path = text }), attached to the VM."
   type = list(object({
-    type  = string
-    index = number
-    #iso_storage_pool     = string
-    files = list(string)
-    #cd_label             = string
-    #cd_content_file_name = string
-    #cd_content_file_path = string
-    #unmount              = bool
+    type    = optional(string)
+    index   = optional(number)
+    files   = optional(list(string))
+    content = optional(map(string))
+    label   = optional(string)
   }))
   default = []
 }
-
 
 
 #################################################
@@ -148,6 +154,11 @@ variable "boot_key_interval" {
   description = "Boot Key Interval."
   type        = string
   default     = "5ms"
+}
+variable "boot_keygroup_interval" {
+  description = "Time to wait after sending a group of keys."
+  type        = string
+  default     = null
 }
 variable "boot_command" {
   description = "boot command instructions"
@@ -169,16 +180,19 @@ variable "http_bind_address" {
   default     = null
 }
 variable "http_network_protocol" {
-  type    = string
-  default = null
+  description = "Network protocol of the HTTP server: tcp, tcp4, tcp6, unix or unixpacket. Plugin default: tcp."
+  type        = string
+  default     = null
 }
 variable "http_port_min" {
-  type    = number
-  default = 8000
+  description = "First port tried by the HTTP server of Packer."
+  type        = number
+  default     = 8000
 }
 variable "http_port_max" {
-  type    = number
-  default = 9000
+  description = "Last port tried by the HTTP server of Packer."
+  type        = number
+  default     = 9000
 }
 variable "http_directory" {
   description = "Path to a directory to serve using an HTTP server."
@@ -186,18 +200,18 @@ variable "http_directory" {
   default     = null
 }
 variable "unattended_content" {
-  description = "Key/Values for the windows unattended cd with the Autounattend.xml file."
+  description = "Answer files put on a CD: { \"name\" = { template = \"file\", vars = { ... } } }. vars replaces the default values."
   type = map(object({
     template = string
-    vars     = map(string)
+    vars     = optional(map(string))
   }))
   default = {}
 }
 variable "http_content" {
-  description = "Key/Values for the windows unattended cd with the Autounattend.xml file."
+  description = "Answer files served over HTTP: { \"/path\" = { template = \"file\", vars = { ... } } }. vars replaces the default values."
   type = map(object({
     template = string
-    vars     = map(string)
+    vars     = optional(map(string))
   }))
   default = {}
 }
@@ -226,7 +240,7 @@ variable "vm_ballooning_minimum" {
   default     = 0
 }
 variable "vm_cpu_type" {
-  description = "How many CPU sockets to give the virtual machine."
+  description = "CPU type to emulate. host gives the best performance."
   type        = string
   default     = "host"
 }
@@ -251,13 +265,18 @@ variable "vm_os" {
   default     = "l26"
 }
 variable "vm_bios" {
-  description = "Set the machine bios."
+  description = "Firmware of the VM: seabios or ovmf (EFI)."
   type        = string
   default     = "seabios"
+  validation {
+    condition     = contains(["seabios", "ovmf"], var.vm_bios)
+    error_message = "The value of vm_bios must be seabios or ovmf."
+  }
 }
 variable "vm_machine_type" {
-  type    = string
-  default = ""
+  description = "Machine type: pc or q35."
+  type        = string
+  default     = ""
 }
 variable "start_at_boot" {
   description = "Whether to have the VM startup after the PVE node starts."
@@ -279,7 +298,36 @@ variable "description" {
   type        = string
   default     = ""
 }
-
+variable "template_name" {
+  description = "Name of the template. Default: vm_name."
+  type        = string
+  default     = null
+}
+variable "tags" {
+  description = "Tags of the VM."
+  type        = list(string)
+  default     = []
+}
+variable "skip_convert_to_template" {
+  description = "Keep a VM at the end of the build, instead of a template."
+  type        = bool
+  default     = null
+}
+variable "disable_kvm" {
+  description = "Disable the KVM hardware virtualization."
+  type        = bool
+  default     = null
+}
+variable "vm_interface" {
+  description = "Network interface of the VM where Packer reads its IP address. Plugin default: the first one which is not a loopback."
+  type        = string
+  default     = null
+}
+variable "qemu_additional_args" {
+  description = "Arguments added to the KVM command line, for experts only."
+  type        = string
+  default     = null
+}
 
 
 #################################################
@@ -298,40 +346,122 @@ variable "vga_memory" {
 }
 
 
-
 #################################################
 ### DISK
 #################################################
 variable "disk_storage_pool" {
-  type = string
+  description = "Storage pool of the disk."
+  type        = string
 }
 variable "disk_size" {
-  type = string
+  description = "Size of the disk with its unit, for example 10G."
+  type        = string
 }
 variable "disk_format" {
-  type    = string
-  default = "raw"
+  description = "Format of the disk: raw, qcow2, vmdk..."
+  type        = string
+  default     = "raw"
 }
 variable "disk_io_thread" {
-  type    = bool
-  default = false
+  description = "Use one I/O thread per disk controller. Requires virtio-scsi-single."
+  type        = bool
+  default     = false
 }
 variable "disk_type" {
-  type    = string
-  default = "scsi"
+  description = "Bus of the disk: scsi, sata, virtio or ide."
+  type        = string
+  default     = "scsi"
 }
 variable "disk_cache" {
-  type    = string
-  default = "none"
+  description = "Cache of the disk: none, writethrough, writeback, unsafe or directsync."
+  type        = string
+  default     = "none"
 }
-variable "efi_config" {
+variable "disk_asyncio" {
+  description = "Asynchronous I/O: native, threads or io_uring. Plugin default: io_uring."
+  type        = string
+  default     = null
+}
+variable "disk_exclude_from_backup" {
+  description = "Exclude the disk from the Proxmox backups."
+  type        = bool
+  default     = null
+}
+variable "disk_discard" {
+  description = "Send the TRIM commands to the storage."
+  type        = bool
+  default     = null
+}
+variable "disk_ssd" {
+  description = "Present the disk as an SSD, not possible with virtio."
+  type        = bool
+  default     = null
+}
+variable "additional_disks" {
+  description = "Disks added after the first one. By default, same storage pool, type and format as the first one."
   type = list(object({
-    efi_storage_pool  = string
-    efi_format        = string
-    pre_enrolled_keys = bool
-    efi_type          = string
+    disk_size           = string
+    storage_pool        = optional(string)
+    type                = optional(string)
+    format              = optional(string)
+    cache_mode          = optional(string)
+    io_thread           = optional(bool)
+    asyncio             = optional(string)
+    exclude_from_backup = optional(bool)
+    discard             = optional(bool)
+    ssd                 = optional(bool)
   }))
   default = []
+}
+variable "efi_config" {
+  description = "EFI disk, at most one. Needed when vm_bios is ovmf."
+  type = list(object({
+    efi_storage_pool  = string
+    efi_format        = optional(string)
+    pre_enrolled_keys = optional(bool)
+    efi_type          = optional(string)
+  }))
+  default = []
+}
+variable "tpm_config" {
+  description = "Virtual TPM, its version is v1.2 or v2.0. Plugin default: v2.0."
+  type = object({
+    tpm_storage_pool = string
+    tpm_version      = optional(string)
+  })
+  default = null
+}
+variable "rng0" {
+  description = "Random number generator given to the VM, for example { source = \"/dev/urandom\", max_bytes = 1024, period = 1000 }."
+  type = object({
+    source    = string
+    max_bytes = number
+    period    = optional(number)
+  })
+  default = null
+}
+variable "pci_devices" {
+  description = "PCI devices of the host given to the VM: host or mapping is mandatory."
+  type = list(object({
+    host          = optional(string)
+    mapping       = optional(string)
+    pcie          = optional(bool)
+    mdev          = optional(string)
+    legacy_igd    = optional(bool)
+    hide_rombar   = optional(bool)
+    romfile       = optional(string)
+    x_vga         = optional(bool)
+    vendor_id     = optional(string)
+    device_id     = optional(string)
+    sub_vendor_id = optional(string)
+    sub_device_id = optional(string)
+  }))
+  default = []
+}
+variable "serials" {
+  description = "Serial ports, at most 4: socket or a device of the host such as /dev/ttyS0."
+  type        = list(string)
+  default     = ["socket"]
 }
 
 #################################################
@@ -362,7 +492,29 @@ variable "network_adapter_mac" {
   type        = string
   default     = null
 }
-
+variable "network_adapters_packet_queues" {
+  description = "Number of packet queues of the network card, only with virtio."
+  type        = number
+  default     = null
+}
+variable "network_adapters_mtu" {
+  description = "MTU of the network card, 1 to use the one of the bridge."
+  type        = number
+  default     = null
+}
+variable "additional_network_adapters" {
+  description = "Network cards added after the first one. The default model is network_adapters_model."
+  type = list(object({
+    bridge        = string
+    model         = optional(string)
+    mac_address   = optional(string)
+    firewall      = optional(bool)
+    vlan_tag      = optional(number)
+    packet_queues = optional(number)
+    mtu           = optional(number)
+  }))
+  default = []
+}
 
 
 #################################################
@@ -384,6 +536,16 @@ variable "cloud_init_storage_pool" {
   type        = string
   default     = null
 }
+variable "cloud_init_disk_type" {
+  description = "Bus of the Cloud-Init drive: scsi, sata or ide. Plugin default: ide."
+  type        = string
+  default     = null
+}
+variable "cloud_init_disable_upgrade_packages" {
+  description = "Disable the upgrade of the packages by Cloud-Init."
+  type        = bool
+  default     = null
+}
 
 
 #################################################
@@ -393,6 +555,10 @@ variable "communicator" {
   description = "The packer communicator to use"
   type        = string
   default     = "ssh"
+  validation {
+    condition     = contains(["ssh", "winrm"], var.communicator)
+    error_message = "The value of communicator must be ssh or winrm."
+  }
 }
 variable "pause_before_connecting" {
   description = "We recommend that you enable SSH or WinRM as the very last step in your guest's bootstrap script, but sometimes you may have a race condition where you need Packer to wait before attempting to connect to your guest."
@@ -406,8 +572,8 @@ variable "ssh_host" {
 }
 variable "ssh_port" {
   description = "The port to connect to SSH."
-  type        = string
-  default     = "22"
+  type        = number
+  default     = 22
 }
 variable "ssh_username" {
   description = "The username to connect to SSH with. Required if using SSH."
@@ -426,7 +592,7 @@ variable "ssh_ciphers" {
   default     = ["aes128-gcm@openssh.com", "chacha20-poly1305@openssh.com", "aes128-ctr", "aes192-ctr", "aes256-ctr", ]
 }
 variable "ssh_clear_authorized_keys" {
-  description = ""
+  description = "Remove the temporary key of Packer from the authorized_keys files."
   type        = bool
   default     = false
 }
@@ -468,28 +634,109 @@ variable "ssh_bastion_host" {
 variable "ssh_bastion_port" {
   description = "The port of the bastion host."
   type        = number
-  default     = "22"
+  default     = 22
 }
 variable "ssh_bastion_agent_auth" {
-  description = ""
+  description = "Use the local SSH agent to connect to the bastion."
   type        = bool
   default     = false
 }
 variable "ssh_bastion_username" {
-  description = ""
+  description = "Username of the bastion."
   type        = string
   default     = ""
 }
 variable "ssh_bastion_password" {
-  description = ""
+  description = "Password of the bastion."
   type        = string
   sensitive   = true
   default     = ""
 }
 variable "ssh_bastion_interactive" {
-  description = ""
+  description = "Use the keyboard-interactive authentication on the bastion."
   type        = bool
   default     = false
+}
+variable "ssh_private_key_file" {
+  description = "Path to a private key file used to connect with SSH."
+  type        = string
+  default     = null
+}
+variable "ssh_agent_auth" {
+  description = "Use the local SSH agent to connect."
+  type        = bool
+  default     = null
+}
+variable "ssh_keypair_name" {
+  description = "Name of the key pair already known by the VM. Requires ssh_private_key_file or ssh_agent_auth."
+  type        = string
+  default     = null
+}
+variable "temporary_key_pair_type" {
+  description = "Type of the temporary key: ecdsa, ed25519 or rsa. Plugin default: rsa."
+  type        = string
+  default     = null
+}
+variable "temporary_key_pair_bits" {
+  description = "Number of bits of the temporary key."
+  type        = number
+  default     = null
+}
+variable "ssh_file_transfer_method" {
+  description = "How to transfer the files: scp or sftp. Plugin default: scp."
+  type        = string
+  default     = null
+}
+variable "ssh_keep_alive_interval" {
+  description = "Time between two keep alive messages, -1s to disable them. Plugin default: 5s."
+  type        = string
+  default     = null
+}
+variable "ssh_read_write_timeout" {
+  description = "Maximum time to wait for the end of a remote command. Disabled by default."
+  type        = string
+  default     = null
+}
+variable "ssh_remote_tunnels" {
+  description = "Ports of the VM forwarded to this machine: [\"REMOTE_PORT:LOCAL_HOST:LOCAL_PORT\"]."
+  type        = list(string)
+  default     = null
+}
+variable "ssh_local_tunnels" {
+  description = "Ports of this machine forwarded to the VM: [\"LOCAL_PORT:REMOTE_HOST:REMOTE_PORT\"]."
+  type        = list(string)
+  default     = null
+}
+variable "ssh_bastion_private_key_file" {
+  description = "Path to a private key file used to connect to the bastion."
+  type        = string
+  default     = null
+}
+variable "ssh_bastion_certificate_file" {
+  description = "Path to a user certificate used to connect to the bastion."
+  type        = string
+  default     = null
+}
+variable "ssh_proxy_host" {
+  description = "SOCKS proxy used for the SSH connection."
+  type        = string
+  default     = null
+}
+variable "ssh_proxy_port" {
+  description = "Port of the SOCKS proxy. Plugin default: 1080."
+  type        = number
+  default     = null
+}
+variable "ssh_proxy_username" {
+  description = "Username of the SOCKS proxy."
+  type        = string
+  default     = null
+}
+variable "ssh_proxy_password" {
+  description = "Password of the SOCKS proxy."
+  type        = string
+  sensitive   = true
+  default     = null
 }
 
 
@@ -505,6 +752,7 @@ variable "winrm_username" {
 variable "winrm_password" {
   type        = string
   description = "The password to use to connect to WinRM."
+  sensitive   = true
   default     = null
 }
 variable "winrm_host" {
@@ -520,9 +768,9 @@ variable "winrm_no_proxy" {
 }
 
 variable "winrm_port" {
-  type        = string
+  type        = number
   description = "The WinRM port to connect to. This defaults to 5985 for plain unencrypted connection and 5986 for SSL when winrm_use_ssl is set to true."
-  default     = "5985"
+  default     = 5985
 }
 
 variable "winrm_timeout" {
@@ -550,106 +798,110 @@ variable "winrm_use_ntlm" {
 }
 
 
-
-
-
-
-
 #################################################
 ### Custom templates http or cd variables
 #################################################
-#variable "provisioner" {
-#  description = "The packer provisioner commands."
-#  type        = list(string)
-#}
-#variable "http_content_file_name" {
-#  type    = string
-#  default = ""
-#}
-#variable "http_content_file_path" {
-#  type    = string
-#  default = null
-#}
 variable "internet_install" {
-  type    = bool
-  default = true
+  description = "Install the packages from the Internet, and not from the ISO."
+  type        = bool
+  default     = true
 }
 variable "filesystem_type" {
-  type    = string
-  default = "ext4"
+  description = "Type of the /boot filesystem: ext4 or xfs."
+  type        = string
+  default     = "ext4"
 }
 variable "root_password" {
-  type      = string
-  sensitive = true
+  description = "Password of root in the answer file, or its key in Vault."
+  type        = string
+  sensitive   = true
 }
 variable "net_ip" {
-  type    = string
-  default = ""
+  description = "IP address of the VM during the installation."
+  type        = string
+  default     = ""
 }
 variable "net_gateway" {
-  type    = string
-  default = ""
+  description = "Gateway of the VM during the installation."
+  type        = string
+  default     = ""
 }
 variable "net_netmask" {
-  type    = string
-  default = "255.255.255.0"
+  description = "Netmask of the VM during the installation."
+  type        = string
+  default     = "255.255.255.0"
 }
 
 variable "net_dns" {
-  type    = string
-  default = "8.8.8.8"
+  description = "DNS server of the VM during the installation."
+  type        = string
+  default     = "8.8.8.8"
 }
 
 variable "timezone" {
-  type    = string
-  default = "Europe/Paris"
+  description = "Timezone of the system."
+  type        = string
+  default     = "Europe/Paris"
 }
 
 variable "locales" {
-  type    = string
-  default = "en_US.UTF-8"
+  description = "Locale of the system."
+  type        = string
+  default     = "en_US.UTF-8"
 }
 
 variable "keyboard_layout" {
-  type    = string
-  default = "us"
+  description = "Keyboard layout of the system."
+  type        = string
+  default     = "us"
 }
 
 variable "disk_name" {
-  type    = string
-  default = "sda"
+  description = "Name of the disk where the system is installed, for example sda or nvme0n1."
+  type        = string
+  default     = "sda"
 }
 
 variable "disk_boot_size" {
-  type    = number
-  default = "640"
+  description = "Size of /boot in MB."
+  type        = number
+  default     = 640
 }
 
 variable "disk_swap_size" {
-  type    = number
-  default = "1024"
+  description = "Size of the swap in MB."
+  type        = number
+  default     = 1024
 }
 
 variable "http_proxy" {
-  type    = string
-  default = ""
+  description = "Proxy used by the installation. Empty to not use any."
+  type        = string
+  default     = ""
 }
 variable "major_version" {
-  type    = string
-  default = ""
+  description = "Major version of the system, used by the answer files."
+  type        = string
+  default     = ""
 }
 
 #################################################
 ### Local Secrets variables
 #################################################
 variable "secrets_method" {
-  type    = string
-  default = "plain" #or vault
+  description = "Where the credentials come from: plain (the variables) or vault (the variables contain the keys)."
+  type        = string
+  default     = "plain"
+  validation {
+    condition     = contains(["plain", "vault"], var.secrets_method)
+    error_message = "The value of secrets_method must be plain or vault."
+  }
 }
 
 variable "vault_kv_path" {
-  type    = string
-  default = ""
+  description = "Path of the credentials in Vault, for example kv/data/packer. They are in its proxmox and ssh subfolders."
+  type        = string
+  default     = ""
 }
 
 
@@ -657,14 +909,127 @@ variable "vault_kv_path" {
 ### Provisioner variables
 #################################################
 variable "ansible_path" {
-  type = string
+  description = "Directory with ansible.cfg, inventory, playbooks and roles/base."
+  type        = string
 }
 variable "ansible_playbook" {
-  type    = string
-  default = "packer.yml"
+  description = "Name of the playbook, in the playbooks directory of ansible_path."
+  type        = string
+  default     = "packer.yml"
 }
 
 variable "ansible_groups" {
-  type    = list(string)
-  default = []
+  description = "Groups of the VM in the inventory."
+  type        = list(string)
+  default     = []
+}
+variable "ansible_extra_arguments" {
+  description = "Arguments added to the ansible-playbook command."
+  type        = list(string)
+  default     = []
+}
+variable "ansible_extra_env_vars" {
+  description = "Environment variables added for Ansible: [\"NAME=value\"]."
+  type        = list(string)
+  default     = []
+}
+variable "ansible_command" {
+  description = "Path of the ansible-playbook command."
+  type        = string
+  default     = null
+}
+variable "ansible_ssh_extra_args" {
+  description = "Value of --ssh-extra-args. Plugin default: -o IdentitiesOnly=yes."
+  type        = list(string)
+  default     = null
+}
+variable "ansible_empty_groups" {
+  description = "Groups added to the inventory without any host."
+  type        = list(string)
+  default     = null
+}
+variable "ansible_inventory_file" {
+  description = "Inventory file to use instead of the generated one."
+  type        = string
+  default     = null
+}
+variable "ansible_inventory_file_template" {
+  description = "Template of the lines added to the generated inventory."
+  type        = string
+  default     = null
+}
+variable "ansible_keep_inventory_file" {
+  description = "Keep the generated inventory after the build."
+  type        = bool
+  default     = null
+}
+variable "ansible_galaxy_file" {
+  description = "Requirements file of the roles and collections to install before the playbook."
+  type        = string
+  default     = null
+}
+variable "ansible_galaxy_command" {
+  description = "Path of the ansible-galaxy command."
+  type        = string
+  default     = null
+}
+variable "ansible_galaxy_force_install" {
+  description = "Install the roles again even if they exist."
+  type        = bool
+  default     = null
+}
+variable "ansible_galaxy_force_with_deps" {
+  description = "Install the roles and their dependencies again even if they exist."
+  type        = bool
+  default     = null
+}
+variable "ansible_collections_path" {
+  description = "Directory where the collections of galaxy_file are installed."
+  type        = string
+  default     = null
+}
+variable "ansible_skip_version_check" {
+  description = "Do not check that Ansible is installed."
+  type        = bool
+  default     = null
+}
+variable "ansible_winrm_use_http" {
+  description = "Force Ansible to use HTTP for WinRM."
+  type        = bool
+  default     = null
+}
+variable "ansible_use_proxy" {
+  description = "Connect Ansible through a local proxy opened by Packer. The six next variables need it."
+  type        = bool
+  default     = false
+}
+variable "ansible_local_port" {
+  description = "First port tried by the local proxy."
+  type        = number
+  default     = null
+}
+variable "ansible_proxy_key_type" {
+  description = "Type of the key of the local proxy: ECDSA or RSA. Plugin default: ECDSA."
+  type        = string
+  default     = null
+}
+variable "ansible_ssh_host_key_file" {
+  description = "Host key of the local proxy, generated by default."
+  type        = string
+  default     = null
+}
+variable "ansible_ssh_authorized_key_file" {
+  description = "Public key accepted by the local proxy, generated by default."
+  type        = string
+  default     = null
+}
+variable "ansible_use_sftp" {
+  description = "Use SFTP through the local proxy."
+  type        = bool
+  default     = null
+}
+variable "ansible_sftp_command" {
+  description = "SFTP command run on the VM. Plugin default: /usr/lib/sftp-server -e."
+  type        = string
+  default     = null
 }
