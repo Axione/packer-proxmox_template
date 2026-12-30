@@ -20,6 +20,8 @@ locals {
     disk_name        = var.disk_name
     http_proxy       = var.http_proxy
     major_version    = var.major_version
+    kernel_uek       = var.kernel_uek
+    firmware         = var.vm_bios == "ovmf" ? "efi" : "bios"
   }
 
   # The user-data file of Ubuntu needs the hash of the password
@@ -43,6 +45,6 @@ locals {
     index   = 3 + length(var.unattended_content)
     files   = null
     content = local.unattended_content
-    label   = "Unattended CD"
+    label   = var.unattended_label
   }]
 }

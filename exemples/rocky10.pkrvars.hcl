@@ -39,8 +39,9 @@ boot_command = [
   "<f10>"
 ]
 unattended_content = {
-  "ks10.cfg" = { template = "../packer-unattended_distrib_files/linux/rocky/ks10-efi.pkrtpl" }
+  "ks10.cfg" = { template = "../packer-unattended_distrib_files/linux/rocky/ks.pkrtpl" }
 }
+major_version   = "10"
 root_password   = "strongpass"
 ssh_username    = "ansible"
 ssh_password    = "strongpass"

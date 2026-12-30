@@ -1,0 +1,11 @@
+{% if test_installer_args | length > 1 %}
+### Media of the answer file, the example has the settings of both
+answer_file_media = "{{ test_answer_media }}"
+{% endif %}
+
+### Addresses of the QEMU network, in the network of the example
+net_dns      = "{{ test_net_dns }}"
+test_dhcp_ip = "{{ test_net_dhcp }}"
+
+### Duration of the installation
+ssh_timeout = "{{ test_install_timeout }}"

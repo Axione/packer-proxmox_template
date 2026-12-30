@@ -1,0 +1,41 @@
+---
+- name: Verify the installed system
+  hosts: "*-install-*"
+  gather_facts: false
+  tasks:
+    # Packer connected to it with the password of the example, on its static address, and used sudo without a password
+    - name: Read the description of the system
+      ansible.builtin.slurp:
+        src: /work/facts.json
+      register: __file
+
+    - name: Print the description of the system
+      ansible.builtin.debug:
+        var: __file.content | b64decode | from_json
+
+    - name: Check the system
+      ansible.builtin.assert:
+        that:
+          - __facts.os == test_expected_os
+          - __facts.addresses == [test_net_ip]
+          - not __facts.dhcp
+          - __facts.gateway == [test_net_gateway]
+          - __facts.efi == test_expected_efi
+          - __facts.disk_mb == {test_expected_disk: test_expected_disk_mb}
+          - __facts.root_filesystem == test_expected_root_filesystem
+          - __facts.timezone == 'Europe/Paris'
+          - __facts.keyboard == 'fr'
+          - __facts.vmtools or test_module != 'packer-vsphere_template'   # they give the IP address of the VM to vCenter
+          - __facts.failed_units == []
+      vars:
+        __facts: "{{ __file.content | b64decode | from_json }}"
+
+    - name: Check that the answer file came from the expected media, and that nothing remains of the installer
+      ansible.builtin.assert:
+        that:
+          - test_installer_args[test_answer_media] in __facts.installer_cmdline
+          - __facts.cmdline is not search('preseed|auto=true|inst[.]ks')
+          - __facts.cd_mounted == []
+          - __facts.apt_cdrom == []
+      vars:
+        __facts: "{{ __file.content | b64decode | from_json }}"

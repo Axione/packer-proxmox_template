@@ -58,9 +58,10 @@ vm_scsi_controller = "virtio-scsi-pci"
 #boot_key_interval = "5ms"
 #boot_wait = "10s"
 http_content = {
-  "/ks.cfg" = { template = "../packer-unattended_distrib_files/linux/oraclelinux/ks9.pkrtpl" }
+  "/ks.cfg" = { template = "../packer-unattended_distrib_files/linux/oraclelinux/ks.pkrtpl" }
 }
-boot_command = ["<tab> inst.text inst.ks=http://{{ .HTTPIP }}:{{ .HTTPPort }}/ks.cfg <enter><wait>"]
+major_version = "9"
+boot_command  = ["<tab> inst.text inst.ks=http://{{ .HTTPIP }}:{{ .HTTPPort }}/ks.cfg <enter><wait>"]
 #http_port_min = 8080
 #http_port_max = 8080
 

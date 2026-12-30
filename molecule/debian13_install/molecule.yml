@@ -1,0 +1,66 @@
+---
+# Real installation of exemples/debian13.pkrvars.hcl in a QEMU virtual machine
+prerun: false
+
+driver:
+  name: docker
+
+scenario:
+  name: debian13_install
+  test_sequence:
+    - destroy
+    - create
+    - prepare
+    - converge
+    - verify
+    - destroy
+
+platforms:
+  # Runs Packer and QEMU
+  - name: proxmox-install-debian13
+    image: lotusnoir/ansible_molecule_test_images:debian13
+    pre_build_image: true
+    pull: false
+    command: ""
+    cgroupns_mode: host
+    privileged: true   # gives an access to /dev/kvm
+    security_opts:
+      - apparmor:unconfined
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      # This module and packer-unattended_distrib_files
+      - ${MOLECULE_PROJECT_DIRECTORY}/..:/modules:ro
+      # Kept between the tests: ISO and plugins of Packer
+      - packer-install-cache:/cache
+
+provisioner:
+  name: ansible
+  config_options:
+    defaults:
+      callbacks_enabled: timer, profile_tasks
+  playbooks:
+    prepare: ../resources/install/prepare.yml
+    converge: ../resources/install/converge.yml
+    verify: ../resources/install/verify.yml
+  inventory:
+    group_vars:
+      all:
+        test_module: packer-proxmox_template
+        test_os: debian13
+        test_answer_media: http
+        test_install_timeout: 20m
+        test_net_ip: 192.168.49.33
+        test_net_gateway: 192.168.48.1
+        test_net_dns: 192.168.48.2
+        test_net_dhcp: 192.168.50.1
+        test_expected_os: debian13   # ID and major VERSION_ID of /etc/os-release
+        test_expected_efi: true
+        test_expected_disk: sda
+        test_expected_disk_mb: 10240
+        test_expected_root_filesystem: xfs
+        # Arguments expected on the command line of the installer, for each media
+        test_installer_args:
+          http: preseed/url=http://
+
+verifier:
+  name: ansible

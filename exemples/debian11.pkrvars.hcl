@@ -66,7 +66,7 @@ boot_command = [
 #http_port_min = 8080
 #http_port_max = 8080
 #http_content_file_name = "preseed.cfg"
-#http_content_file_path = "../../modules/packer-unattended_distrib_files/linux/debian/preseed_standalone.pkrtpl"
+#http_content_file_path = "../../modules/packer-unattended_distrib_files/linux/debian/preseed.pkrtpl"
 
 ### System variables
 root_password = "test"

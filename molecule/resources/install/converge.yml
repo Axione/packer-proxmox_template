@@ -1,0 +1,82 @@
+---
+- name: Install the system in a virtual machine
+  hosts: "*-install-*"
+  gather_facts: false
+  vars:
+    __packer_args: -var-file=exemples/{{ test_os }}.pkrvars.hcl -var-file=/work/test.pkrvars.hcl .
+    __screenshot: "{{ lookup('env', 'TMPDIR') | default('/tmp', true) }}/{{ inventory_hostname }}.png"
+  environment:
+    PACKER_CACHE_DIR: /cache/isos
+    PACKER_PLUGIN_PATH: /cache/plugins
+    PACKER_NO_COLOR: "1"
+    CHECKPOINT_DISABLE: "1"
+  tasks:
+    # Packer refuses to replace its output directory
+    - name: Remove the results of the previous build
+      ansible.builtin.file:
+        path: "/work/{{ item }}"
+        state: absent
+      loop: [output, facts.json, build.log, screen.png]
+
+    - name: Write the variables of the test
+      ansible.builtin.template:
+        src: test.pkrvars.hcl.j2
+        dest: /work/test.pkrvars.hcl
+        mode: "0644"
+
+    - name: Install the QEMU plugin of Packer
+      ansible.builtin.command: packer init .
+      args:
+        chdir: /work/template
+      changed_when: false
+
+    - name: Validate the template
+      ansible.builtin.command: packer validate {{ __packer_args }}
+      args:
+        chdir: /work/template
+      changed_when: false
+
+    - name: Install the system and connect to it
+      block:
+        # The last screen is kept: an installer that waits for an answer only shows it there
+        - name: Run the build, about 10 minutes and the download of the ISO the first time
+          ansible.builtin.shell: |
+            while sleep 5; do
+              echo 'screendump /work/screen.new -f png' | socat - UNIX-CONNECT:/work/monitor && sleep 1 &&
+              mv /work/screen.new /work/screen.png
+            done >/dev/null 2>&1 &
+            screenshots=$!
+            packer build {{ __packer_args }} > /work/build.log 2>&1
+            result=$?
+            kill $screenshots
+            exit $result
+          args:
+            chdir: /work/template
+          async: 3600
+          poll: 10
+          changed_when: true
+      rescue:
+        - name: Get the last screen of the virtual machine
+          ansible.builtin.fetch:
+            src: /work/screen.png
+            dest: "{{ __screenshot }}"
+            flat: true
+            fail_on_missing: false
+          register: __fetch
+
+        - name: Stop the test
+          ansible.builtin.fail:
+            msg: >-
+              The installation failed, see the output of Packer below.
+              {{ ('The last screen of the virtual machine is in ' ~ __screenshot) if __fetch.changed or __fetch.checksum is defined
+              else 'The virtual machine did not start.' }}
+      always:
+        - name: Show the output of Packer
+          ansible.builtin.command: cat /work/build.log
+          register: __log
+          changed_when: false
+          failed_when: false
+
+        - name: Print the output of Packer
+          ansible.builtin.debug:
+            var: __log.stdout_lines

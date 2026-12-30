@@ -207,6 +207,11 @@ variable "unattended_content" {
   }))
   default = {}
 }
+variable "unattended_label" {
+  description = "Label of the CD of unattended_content. Ubuntu needs cidata."
+  type        = string
+  default     = "Unattended CD"
+}
 variable "http_content" {
   description = "Answer files served over HTTP: { \"/path\" = { template = \"file\", vars = { ... } } }. vars replaces the default values."
   type = map(object({
@@ -883,6 +888,11 @@ variable "major_version" {
   description = "Major version of the system, used by the answer files."
   type        = string
   default     = ""
+}
+variable "kernel_uek" {
+  description = "Install the Oracle kernel (UEK) instead of the Red Hat one. Only used by the answer file of Oracle Linux."
+  type        = bool
+  default     = false
 }
 
 #################################################

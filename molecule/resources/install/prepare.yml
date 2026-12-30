@@ -1,0 +1,41 @@
+---
+- name: Prepare the container that runs the virtual machine
+  hosts: "*-install-*"
+  gather_facts: false
+  tasks:
+    - name: Check that the answer files are next to this module
+      ansible.builtin.stat:
+        path: /modules/packer-unattended_distrib_files/linux
+      register: __answer_files
+      failed_when: not __answer_files.stat.exists
+
+    - name: Check that this computer can run virtual machines
+      ansible.builtin.stat:
+        path: /dev/kvm
+      register: __kvm
+      failed_when: not __kvm.stat.exists
+
+    - name: Install QEMU
+      ansible.builtin.apt:
+        name: [ca-certificates, ovmf, qemu-system-x86, qemu-utils, socat, xorriso]
+        install_recommends: false
+        update_cache: true
+
+    - name: Copy the packer command of this computer
+      ansible.builtin.copy:
+        src: "{{ lookup('pipe', 'command -v packer') }}"
+        dest: /usr/local/bin/packer
+        mode: "0755"
+
+    - name: Create the template, with the files of the module except its builder
+      ansible.builtin.shell: |
+        set -e
+        mkdir -p /work/template
+        cd /work/template
+        ln -sf {{ __module }}/variables.pkr.hcl {{ __module }}/locals.pkr.hcl {{ __module }}/secrets.pkr.hcl .
+        ln -sf {{ __module }}/molecule/resources/install/qemu.pkr.hcl {{ __module }}/molecule/resources/install/facts.py .
+        ln -sfn {{ __module }}/exemples exemples
+        ln -sfn /modules/packer-unattended_distrib_files ../packer-unattended_distrib_files
+      vars:
+        __module: "/modules/{{ test_module }}"
+      changed_when: true
